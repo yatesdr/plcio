@@ -146,12 +146,7 @@ func Connect(address string, opts ...Option) (*Client, error) {
 
 	plc.micro800 = cfg.micro800
 
-	// Configure routing
-	if cfg.routePath != nil {
-		plc.SetRoutePath(cfg.routePath)
-	} else if cfg.slot > 0 {
-		plc.SetSlotRouting(cfg.slot)
-	}
+	configureRouting(&plc, cfg)
 
 	// Attempt Forward Open for connected messaging
 	if !cfg.skipForwardOpen {
@@ -169,6 +164,19 @@ func Connect(address string, opts ...Option) (*Client, error) {
 	}
 
 	return &Client{plc: &plc, micro800: cfg.micro800}, nil
+}
+
+// configureRouting applies option-derived routing to plc. By default it sets
+// backplane slot routing (port 1, slot 0) unless an explicit route path
+// (including an empty slice, as set by WithMicro800) was supplied, so
+// unconnected messaging and Forward Open fallback reach the CPU rather than
+// the Ethernet module on slot 0.
+func configureRouting(plc *PLC, cfg *options) {
+	if cfg.routePath != nil {
+		plc.SetRoutePath(cfg.routePath)
+	} else {
+		plc.SetSlotRouting(cfg.slot)
+	}
 }
 
 // Close releases all resources associated with the client.

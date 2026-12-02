@@ -60,7 +60,7 @@ func (a *LogixAdapter) Connect() error {
 			return fmt.Errorf("invalid connection path %q: %w", a.config.ConnectionPath, err)
 		}
 		opts = append(opts, logix.WithRoutePath(routePath))
-	} else if !a.micro800 && a.config.Slot > 0 {
+	} else if !a.micro800 {
 		opts = append(opts, logix.WithSlot(a.config.Slot))
 	}
 

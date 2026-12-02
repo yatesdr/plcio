@@ -113,6 +113,7 @@ func (p *PLC) SetSlotRouting(slot byte) {
 	if p == nil {
 		return
 	}
+	p.Slot = slot
 	p.RoutePath = []byte{0x01, slot} // Port 1 (backplane), link address = slot
 }
 

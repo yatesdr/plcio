@@ -56,11 +56,24 @@ func logixMultiPeer(t *testing.T, handle func([]byte) []byte) (string, func() in
 					return
 				}
 				req := packet.Items[1].Data
+				routed := len(req) > 3 && req[0] == 0x52 && req[2] == 0x20 && req[3] == 0x06
+				if routed {
+					start := 2 + int(req[1])*2
+					if len(req) < start+4 {
+						t.Error("short UCMM")
+						return
+					}
+					n := int(binary.LittleEndian.Uint16(req[start+2:]))
+					req = req[start+4 : start+4+n]
+				}
 				var response []byte
-				if req[0] == 0x54 || req[0] == 0x5b {
+				if !routed && (req[0] == 0x54 || req[0] == 0x5b) {
 					response = []byte{req[0] | 0x80, 0, 0x01, 0x01, 0x00, 0x01}
 				} else if response = handle(req); response == nil {
 					return
+				}
+				if routed {
+					response = append([]byte{0xd2, 0, 0, 0}, response...)
 				}
 				cpf := &eip.EipCommonPacket{Items: []eip.EipCommonPacketItem{
 					{TypeId: 0},

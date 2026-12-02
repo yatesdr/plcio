@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.5] - 2026-12-02
+
+- Logix: always configure backplane slot routing (`[0x01, slot]`, including slot 0)
+  unless an explicit `WithRoutePath` or `WithMicro800` option is given. Previously
+  `slot == 0` left `RoutePath` empty, so unconnected fallback after a failed Forward
+  Open sent requests directly to the Ethernet module (causing CIP `0x08` / `Path
+  Unknown` errors) instead of routing to the CPU in slot 0.
+- Logix: `PLC.SetSlotRouting` now updates `PLC.Slot` alongside `PLC.RoutePath`, and
+  `driver.LogixAdapter` explicitly passes `WithSlot` for slot 0 on non-Micro800 PLCs.
+
 ## [0.3.4] - 2026-10-21
 
 - PCCC discovery accepts diagnostic names 5/03, 5/04 and 5/05 and falls back

@@ -24,6 +24,7 @@ type fakePeer struct {
 	mu       sync.Mutex
 	conns    []net.Conn
 	requests [][]byte
+	routes   [][]byte // UCMM route path for each request (nil if unrouted/connected)
 	wg       sync.WaitGroup
 
 	// mangle, when set, may rewrite the address item data and the
@@ -82,6 +83,13 @@ func (p *fakePeer) requestLog() [][]byte {
 	return append([][]byte(nil), p.requests...)
 }
 
+// routeLog returns the UCMM route path for each received request (nil when unrouted).
+func (p *fakePeer) routeLog() [][]byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([][]byte(nil), p.routes...)
+}
+
 func (p *fakePeer) serve(conn net.Conn) {
 	conn.SetDeadline(time.Now().Add(20 * time.Second))
 	var toConnID []byte // T->O connection ID from the last Forward Open
@@ -116,9 +124,18 @@ func (p *fakePeer) serve(conn net.Conn) {
 			// Unconnected Send (0x52) to the Connection Manager, as opposed
 			// to Read Tag Fragmented (also 0x52) addressed to a symbol.
 			routed := len(req) > 3 && req[0] == 0x52 && req[2] == 0x20 && req[3] == 0x06
+			var routePath []byte
 			if routed {
 				start := 2 + int(req[1])*2
 				n := int(binary.LittleEndian.Uint16(req[start+2:]))
+				routeOffset := start + 4 + n + n%2
+				if routeOffset+2 <= len(req) {
+					routeWords := int(req[routeOffset])
+					routeEnd := routeOffset + 2 + routeWords*2
+					if routeEnd <= len(req) {
+						routePath = append([]byte(nil), req[routeOffset+2:routeEnd]...)
+					}
+				}
 				req = req[start+4 : start+4+n]
 			}
 			if !routed && seq == nil && len(req) >= 16 && (req[0] == 0x54 || req[0] == 0x5b) {
@@ -126,6 +143,7 @@ func (p *fakePeer) serve(conn net.Conn) {
 			}
 			p.mu.Lock()
 			p.requests = append(p.requests, append([]byte(nil), req...))
+			p.routes = append(p.routes, routePath)
 			p.mu.Unlock()
 			response := p.handle(req)
 			if response == nil {
