@@ -921,14 +921,6 @@ func (c *Client) parseOmronSymbolAttributes(data []byte, instance uint32) TagInf
 	return tag
 }
 
-// min returns the minimum of two integers.
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 // allTagsEIP discovers all tags, trying multiple strategies:
 //  1. Service 0x55 (Get Instance Attribute List) — standard CIP tag browsing, paginated
 //  2. Service 0x5F (Omron Get All Instances) — paginated name listing on class 0x6A
@@ -974,77 +966,4 @@ func (c *Client) allTagsEIP() ([]TagInfo, error) {
 // The wrapped error still matches isEIPConnectionError and ErrConnectionLost.
 func discoveryInterrupted(found int, err error) error {
 	return fmt.Errorf("tag discovery interrupted after %d tags: %w (%w)", found, err, ErrConnectionLost)
-}
-
-// allTagsEIPFallback is a fallback method if the primary discovery fails.
-// It uses a simpler approach with smaller instance IDs and the same
-// adaptive GAA/GAS strategy as listSymbols.
-func (c *Client) allTagsEIPFallback() ([]TagInfo, error) {
-	logging.DebugLog("EIP/Discovery", "allTagsEIPFallback: using simplified instance iteration")
-
-	var tags []TagInfo
-	consecutiveErrors := 0
-	consecutiveGASErrors := 0
-	gasDisabled := false
-	const maxConsecutiveErrors = 10
-	const maxConsecutiveGASErrors = 3
-
-	for instance := uint32(1); instance <= 1000; instance++ {
-		var tag TagInfo
-		var err error
-
-		// Try GAA first on every instance
-		tag, err = c.getSymbolInstanceGAA(instance)
-		if err == nil && tag.Name != "" && isValidTagName(tag.Name) {
-			// GAA worked
-		} else {
-			if !gasDisabled {
-				tag, err = c.getSymbolInstanceGAS(instance)
-				if err != nil {
-					consecutiveGASErrors++
-					if consecutiveGASErrors >= maxConsecutiveGASErrors {
-						gasDisabled = true
-						logging.DebugLog("EIP/Discovery", "Fallback: GAS disabled after %d consecutive failures", consecutiveGASErrors)
-					}
-				} else {
-					consecutiveGASErrors = 0
-				}
-			} else {
-				err = fmt.Errorf("instance %d: GAA invalid, GAS disabled", instance)
-			}
-		}
-
-		if err != nil {
-			if isEIPConnectionError(err) {
-				logging.DebugLog("EIP/Discovery", "Fallback: connection error at instance %d, stopping: %v", instance, err)
-				return tags, discoveryInterrupted(len(tags), err)
-			}
-			consecutiveErrors++
-			if instance <= 10 {
-				logging.DebugLog("EIP/Discovery", "Fallback instance %d error: %v", instance, err)
-			}
-			if consecutiveErrors >= maxConsecutiveErrors {
-				logging.DebugLog("EIP/Discovery", "Fallback: stopping after %d consecutive errors", consecutiveErrors)
-				break
-			}
-			continue
-		}
-
-		consecutiveErrors = 0
-
-		if tag.Name == "" {
-			continue
-		}
-		if len(tag.Name) > 0 && (tag.Name[0] == '_' || tag.Name[0] == '$') {
-			continue
-		}
-
-		tags = append(tags, tag)
-		if len(tags) <= 10 {
-			logging.DebugLog("EIP/Discovery", "Fallback: found tag %q (type=0x%04X)", tag.Name, tag.TypeCode)
-		}
-	}
-
-	logging.DebugLog("EIP/Discovery", "Fallback complete: found %d tags (gasDisabled=%v)", len(tags), gasDisabled)
-	return tags, nil
 }

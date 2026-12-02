@@ -131,3 +131,40 @@ func TestParsePath16BitInstance(t *testing.T) {
 		t.Errorf("class=%d instance=%d", p.Class, p.Instance)
 	}
 }
+
+func TestForwardOpenEncodesConfiguredVendorAndSerial(t *testing.T) {
+	cfg := DefaultForwardOpenConfig()
+	if cfg.VendorID != 0x1337 {
+		t.Fatalf("DefaultForwardOpenConfig().VendorID = 0x%04X, want 0x1337", cfg.VendorID)
+	}
+	cfg.ConnectionPath = []byte{0x01, 0x00, 0x20, 0x02, 0x24, 0x01}
+	cfg.VendorID = 0x2345
+	cfg.OriginatorSerial = 0xDEADBEEF
+
+	reqBytes, _, err := BuildForwardOpenRequest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pathBytes := int(reqBytes[1]) * 2
+	r, err := ParseForwardOpenRequest(reqBytes[2+pathBytes:], true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.VendorID != 0x2345 || r.OriginatorSerial != 0xDEADBEEF {
+		t.Fatalf("got vendor=0x%04X origSerial=0x%08X, want 0x2345 / 0xDEADBEEF", r.VendorID, r.OriginatorSerial)
+	}
+
+	// Zero values fall back to legacy defaults (0x1337 / 42).
+	zeroCfg := ForwardOpenConfig{ConnectionPath: cfg.ConnectionPath, OTConnectionSize: 504, TOConnectionSize: 504}
+	reqBytes, _, err = BuildForwardOpenRequestSmall(zeroCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err = ParseForwardOpenRequest(reqBytes[2+int(reqBytes[1])*2:], false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.VendorID != 0x1337 || r.OriginatorSerial != 42 {
+		t.Fatalf("zero defaults: got vendor=0x%04X origSerial=%d, want 0x1337 / 42", r.VendorID, r.OriginatorSerial)
+	}
+}

@@ -79,7 +79,7 @@ func DefaultForwardOpenConfig() ForwardOpenConfig {
 		TOConnectionTimeout: 8 * time.Second,
 		OTConnectionSize:    504,
 		TOConnectionSize:    504,
-		VendorID:            0x0001, // Rockwell
+		VendorID:            0x1337,
 		OriginatorSerial:    uint32(rand.Int31()),
 	}
 }
@@ -161,11 +161,19 @@ func buildForwardOpenInternal(cfg ForwardOpenConfig, large bool) ([]byte, uint16
 	// Connection Serial Number (2 bytes)
 	data = binary.LittleEndian.AppendUint16(data, connSerial)
 
-	// Originator Vendor ID (2 bytes) - pylogix uses 0x1337
-	data = binary.LittleEndian.AppendUint16(data, 0x1337)
+	// Originator Vendor ID (2 bytes) - default to 0x1337 when unset
+	vendorID := cfg.VendorID
+	if vendorID == 0 {
+		vendorID = 0x1337
+	}
+	data = binary.LittleEndian.AppendUint16(data, vendorID)
 
-	// Originator Serial Number (4 bytes) - pylogix uses 42
-	data = binary.LittleEndian.AppendUint32(data, 42)
+	// Originator Serial Number (4 bytes) - default to 42 when unset
+	origSerial := cfg.OriginatorSerial
+	if origSerial == 0 {
+		origSerial = 42
+	}
+	data = binary.LittleEndian.AppendUint32(data, origSerial)
 
 	// Connection Timeout Multiplier (4 bytes) - pylogix packs as I (includes 3 reserved)
 	// Value 0x03 = multiplier 3

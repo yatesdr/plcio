@@ -2,7 +2,9 @@ package logix
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/yatesdr/plcio/cip"
@@ -162,5 +164,46 @@ func TestUnconnectedSlot0ReadsRouteThroughBackplane(t *testing.T) {
 		if !bytes.Equal(route, []byte{0x01, 0x00}) {
 			t.Fatalf("request %d route = %x, want 0100", i, route)
 		}
+	}
+}
+
+func TestConvertToTypeUint64HighBitNoNegativeOverflow(t *testing.T) {
+	c := &Client{}
+	high := uint64(math.MaxInt64) + 100
+
+	lrealBytes, err := c.convertToType(high, TypeLREAL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotFloat := math.Float64frombits(binary.LittleEndian.Uint64(lrealBytes))
+	if gotFloat <= 0 {
+		t.Fatalf("LREAL conversion of high uint64 overflowed negative: %v", gotFloat)
+	}
+
+	strBytes, err := c.convertToType(high, TypeSTRING)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotStr := string(strBytes[4:])
+	if gotStr != "9223372036854775907" {
+		t.Fatalf("STRING conversion of high uint64 = %q, want 9223372036854775907", gotStr)
+	}
+}
+
+func TestDecodeUDTCyclicTemplateDepthLimit(t *testing.T) {
+	selfType := uint16(0x8001)
+	tmpl := &Template{
+		ID:   1,
+		Name: "Cycle",
+		Size: 4,
+		Members: []TemplateMember{
+			{Name: "Next", Type: selfType, Offset: 0},
+		},
+	}
+	c := &Client{templates: map[uint16]*Template{1: tmpl}}
+	// Must terminate cleanly instead of overflowing the stack.
+	_, err := c.decodeUDTWithTemplateInternal(tmpl, make([]byte, 8), false)
+	if err != nil {
+		t.Fatalf("unexpected top-level error: %v", err)
 	}
 }

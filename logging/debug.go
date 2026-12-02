@@ -23,22 +23,6 @@ type DebugLogger struct {
 var globalDebugLogger *DebugLogger
 var globalDebugMu sync.RWMutex
 
-// Known protocol names for filtering
-var knownProtocols = []string{
-	"omron", "fins", "fins/tcp", "fins/udp", "eip", "eip/discovery", "omron/eip",
-	"ads",
-	"logix",
-	"s7",
-	"mqtt",
-	"kafka",
-	"valkey",
-	"tui",
-	"plcman",
-	"tagpack",
-	"browser",
-	"debug",
-}
-
 // NewDebugLogger creates a new debug logger that writes to the specified path.
 // The file is created fresh (truncated if it exists) for each session.
 func NewDebugLogger(path string) (*DebugLogger, error) {

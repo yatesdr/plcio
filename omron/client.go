@@ -6,9 +6,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/yatesdr/plcio/cip"
@@ -1287,20 +1290,8 @@ func (c *Client) AllTags() ([]TagInfo, error) {
 		return nil, fmt.Errorf("tag discovery only supported for EIP transport")
 	}
 
-	// Try efficient pagination first
-	tags, err := c.allTagsEIP()
-	if err == nil && len(tags) > 0 {
-		return tags, nil
-	}
-	if err != nil && isEIPConnectionError(err) {
-		// The link dropped: report it (with any partial list) instead of
-		// retrying against a dead connection and returning an empty success.
-		return tags, err
-	}
-
-	// Fall back to legacy instance-by-instance discovery
-	// Some older PLCs may not support Get Instance Attribute List
-	return c.allTagsEIPFallback()
+	// allTagsEIP tries 0x55 pagination, 0x5F, then GAA/GAS instance iteration.
+	return c.allTagsEIP()
 }
 
 // ReadCPUStatus reads the CPU status (FINS only).
@@ -1332,12 +1323,52 @@ func isEIPConnectionError(err error) bool {
 	if err == nil {
 		return false
 	}
-	s := err.Error()
-	return strings.Contains(s, "broken pipe") ||
-		strings.Contains(s, "connection reset") ||
-		strings.Contains(s, "not connected") ||
-		strings.Contains(s, "connection refused") ||
-		strings.Contains(s, "use of closed") ||
-		strings.Contains(s, "EOF") ||
-		strings.Contains(s, "i/o timeout")
+	if errors.Is(err, ErrConnectionLost) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.EPIPE) ||
+		errors.Is(err, syscall.ECONNABORTED) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	s := strings.ToLower(err.Error())
+	for _, kw := range []string{
+		"broken pipe",
+		"connection reset",
+		"not connected",
+		"connection refused",
+		"use of closed",
+		"i/o timeout",
+		"eof",
+	} {
+		if containsWord(s, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsWord(s, keyword string) bool {
+	for start := 0; start <= len(s)-len(keyword); {
+		i := strings.Index(s[start:], keyword)
+		if i < 0 {
+			return false
+		}
+		i += start
+		end := i + len(keyword)
+		isIdent := func(b byte) bool {
+			return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b >= 0x80
+		}
+		if (i == 0 || !isIdent(s[i-1])) && (end == len(s) || !isIdent(s[end])) {
+			return true
+		}
+		start = i + 1
+	}
+	return false
 }

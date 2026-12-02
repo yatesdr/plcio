@@ -23,24 +23,14 @@ const (
 	s7FuncWrite     = 0x05
 
 	// Area Codes (for S7ANY addressing)
-	s7AreaSysInfo = 0x03 // System info
-	s7AreaSysFlg  = 0x05 // System flags
-	s7AreaAnaIn   = 0x06 // Analog inputs
-	s7AreaAnaOut  = 0x07 // Analog outputs
-	s7AreaC       = 0x1C // Counters (S7-200/300)
-	s7AreaT       = 0x1D // Timers (S7-200/300)
-	s7AreaC200    = 0x1E // IEC counters (S7-200)
-	s7AreaT200    = 0x1F // IEC timers (S7-200)
-	s7AreaI       = 0x81 // Inputs
-	s7AreaQ       = 0x82 // Outputs
-	s7AreaM       = 0x83 // Markers/Flags
-	s7AreaDB      = 0x84 // Data blocks
-	s7AreaDI      = 0x85 // Instance data blocks
-	s7AreaLocal   = 0x86 // Local data
-	s7AreaV       = 0x87 // V memory (S7-200)
+	s7AreaC  = 0x1C // Counters (S7-200/300)
+	s7AreaT  = 0x1D // Timers (S7-200/300)
+	s7AreaI  = 0x81 // Inputs
+	s7AreaQ  = 0x82 // Outputs
+	s7AreaM  = 0x83 // Markers/Flags
+	s7AreaDB = 0x84 // Data blocks
 
 	// Transport sizes for S7ANY
-	tsNULL  = 0x00
 	tsBIT   = 0x01
 	tsBYTE  = 0x02
 	tsCHAR  = 0x03

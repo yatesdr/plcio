@@ -256,11 +256,14 @@ func (e *EipClient) unRegisterSession() (err error) {
 	defer e.conn.SetWriteDeadline(time.Time{})
 
 	// Send the message, ignore any errors since the client may be closing already.
+	// Note: sendEncap closes and clears e.conn on write failure.
 	err = e.sendEncap(msg)
 
 	e.session = 0
-	e.conn.Close()
-	e.conn = nil
+	if e.conn != nil {
+		_ = e.conn.Close()
+		e.conn = nil
+	}
 
 	// Success
 	return err

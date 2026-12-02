@@ -15,27 +15,6 @@ import (
 	"github.com/yatesdr/plcio/logging"
 )
 
-// ADS TCP Header (6 bytes)
-// The AMS/TCP header wraps all ADS communication over TCP.
-type tcpHeader struct {
-	Reserved uint16 // Always 0
-	Length   uint32 // Length of AMS header + data
-}
-
-// AMS Header (32 bytes)
-// Every ADS command has an AMS header identifying source/target and command.
-type amsHeader struct {
-	TargetNetId [6]byte // Target AMS Net ID
-	TargetPort  uint16  // Target AMS port
-	SourceNetId [6]byte // Source AMS Net ID
-	SourcePort  uint16  // Source AMS port
-	CommandId   uint16  // ADS command ID
-	StateFlags  uint16  // State flags (request/response, etc.)
-	DataLength  uint32  // Length of ADS data following header
-	ErrorCode   uint32  // ADS error code (0 = success)
-	InvokeId    uint32  // Invoke ID for matching request/response
-}
-
 // ADS Command IDs
 const (
 	CmdReadDeviceInfo     uint16 = 0x0001

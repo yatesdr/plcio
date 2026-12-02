@@ -168,12 +168,6 @@ type peerAddr struct {
 	port uint16
 }
 
-func (c *Connection) markInbound(now time.Time) {
-	c.mu.Lock()
-	c.lastInboundAt = now
-	c.mu.Unlock()
-}
-
 func (c *Connection) nextSeq() uint32 {
 	c.seqMu.Lock()
 	defer c.seqMu.Unlock()

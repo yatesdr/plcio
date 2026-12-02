@@ -24,22 +24,18 @@ const (
 	dtPersistent    uint32 = 0x100
 	dtCopyMask      uint32 = 0x200
 	dtInterface     uint32 = 0x400
-	dtMethods       uint32 = 0x800
 	dtAttributes    uint32 = 0x1000
 	dtEnums         uint32 = 0x2000
 	dtAligned       uint32 = 0x10000
 	dtStatic        uint32 = 0x20000
 	dtIgnorePersist uint32 = 0x80000
-	dtAnySize       uint32 = 0x100000
 	dtPersistType   uint32 = 0x200000
 	dtInitReset     uint32 = 0x400000
 	dtPointer       uint32 = 0x800000
-	dtRefactor      uint32 = 0x1000000
 	dtHideMembers   uint32 = 0x2000000
 	dtIncomplete    uint32 = 0x4000000
 	dtOnlinePtr     uint32 = 0x8000000
 	dtVariant       uint32 = 0x10000000
-	dtExtendedEnums uint32 = 0x20000000
 	dtExtendedFlags uint32 = 0x80000000
 )
 

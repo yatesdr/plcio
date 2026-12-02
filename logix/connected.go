@@ -5,17 +5,18 @@ import (
 	"encoding/binary"
 	"fmt"
 	mathrand "math/rand"
+	"sync/atomic"
 
 	"github.com/yatesdr/plcio/cip"
 	"github.com/yatesdr/plcio/eip"
 	"github.com/yatesdr/plcio/logging"
 )
 
-var verboseLogging bool // Controls detailed template/parsing logs
+var verboseLogging atomic.Bool // Controls detailed template/parsing logs
 
 // SetVerboseLogging enables or disables detailed template/parsing logs.
 func SetVerboseLogging(verbose bool) {
-	verboseLogging = verbose
+	verboseLogging.Store(verbose)
 }
 
 // debugLog logs a message if debug logging is enabled.
@@ -25,7 +26,7 @@ func debugLog(format string, args ...interface{}) {
 
 // debugLogVerbose logs detailed messages only when verbose logging is enabled.
 func debugLogVerbose(format string, args ...interface{}) {
-	if verboseLogging {
+	if verboseLogging.Load() {
 		logging.DebugLog("Logix", format, args...)
 	}
 }
@@ -110,6 +111,7 @@ func (p *PLC) tryForwardOpen(connectionSize uint16) error {
 	cfg.ConnectionPath = connPath
 	cfg.OTConnectionSize = connectionSize
 	cfg.TOConnectionSize = connectionSize
+	cfg.OriginatorSerial = p.originatorSerial()
 
 	// Use standard Forward Open (0x54) for sizes ≤511, Large (0x5B) for >511
 	var reqData []byte

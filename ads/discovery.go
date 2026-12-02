@@ -361,10 +361,6 @@ func probeADS(ip net.IP, timeout time.Duration) *DiscoveredDevice {
 	return tryADSDeviceInfoUntil(conn, ip, deadline)
 }
 
-func tryADSDeviceInfo(conn net.Conn, ip net.IP) *DiscoveredDevice {
-	return tryADSDeviceInfoUntil(conn, ip, time.Now().Add(500*time.Millisecond))
-}
-
 func tryADSDeviceInfoUntil(conn net.Conn, ip net.IP, deadline time.Time) *DiscoveredDevice {
 	target, err := AmsNetIdFromIP(ip.String())
 	if err != nil {

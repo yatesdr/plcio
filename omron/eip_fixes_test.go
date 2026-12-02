@@ -3,6 +3,7 @@ package omron
 import (
 	"bytes"
 	"errors"
+	"io"
 	"sync"
 	"testing"
 
@@ -209,5 +210,17 @@ func TestKeepaliveChecksCIPStatus(t *testing.T) {
 	mu.Unlock()
 	if err := c.Keepalive(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestIsEIPConnectionErrorIgnoresTagNames(t *testing.T) {
+	if isEIPConnectionError(errors.New(`Read "EOF_Count": CIP status 0x04`)) {
+		t.Fatal("tag name containing EOF must not be classified as a connection error")
+	}
+	if !isEIPConnectionError(io.EOF) {
+		t.Fatal("io.EOF must be classified as a connection error")
+	}
+	if !isEIPConnectionError(errors.New("SendRRData: unexpected EOF")) {
+		t.Fatal("unexpected EOF message must be classified as a connection error")
 	}
 }

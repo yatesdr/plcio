@@ -862,7 +862,6 @@ func (c *Client) getMemberTypeFromTemplate(tagName string) uint16 {
 		}
 
 		basePath := path[:dotIdx]
-		memberPath := tagName[dotIdx+1:] // Everything after this dot
 
 		// Check if basePath is a known UDT
 		baseInfo, ok := c.lookupTagInfo(basePath)
@@ -886,7 +885,6 @@ func (c *Client) getMemberTypeFromTemplate(tagName string) uint16 {
 
 		// Try a shorter base path
 		path = basePath
-		_ = memberPath // Used in next iteration conceptually
 	}
 
 	return 0
@@ -1050,10 +1048,11 @@ func isSliceType(value interface{}) bool {
 func (c *Client) convertToType(value interface{}, targetType uint16) ([]byte, error) {
 	// Extract numeric value from the input
 	var intVal int64
+	var uintVal uint64
 	var floatVal float64
 	var strVal string
 	var boolVal bool
-	var isInt, isFloat, isStr, isBool bool
+	var isInt, isUint, isFloat, isStr, isBool bool
 
 	switch v := value.(type) {
 	case bool:
@@ -1088,10 +1087,14 @@ func (c *Client) convertToType(value interface{}, targetType uint16) ([]byte, er
 		intVal = int64(v)
 		isInt = true
 	case uint64:
+		uintVal = v
 		intVal = int64(v)
+		isUint = true
 		isInt = true
 	case uint:
+		uintVal = uint64(v)
 		intVal = int64(v)
+		isUint = true
 		isInt = true
 	case float32:
 		floatVal = float64(v)
@@ -1199,6 +1202,9 @@ func (c *Client) convertToType(value interface{}, targetType uint16) ([]byte, er
 		if isFloat {
 			return binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(floatVal))), nil
 		}
+		if isUint {
+			return binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(uintVal))), nil
+		}
 		if isInt {
 			return binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(intVal))), nil
 		}
@@ -1207,6 +1213,9 @@ func (c *Client) convertToType(value interface{}, targetType uint16) ([]byte, er
 	case TypeLREAL:
 		if isFloat {
 			return binary.LittleEndian.AppendUint64(nil, math.Float64bits(floatVal)), nil
+		}
+		if isUint {
+			return binary.LittleEndian.AppendUint64(nil, math.Float64bits(float64(uintVal))), nil
 		}
 		if isInt {
 			return binary.LittleEndian.AppendUint64(nil, math.Float64bits(float64(intVal))), nil
@@ -1221,6 +1230,12 @@ func (c *Client) convertToType(value interface{}, targetType uint16) ([]byte, er
 			return data, nil
 		}
 		// Convert numbers to string
+		if isUint {
+			strBytes := []byte(fmt.Sprintf("%d", uintVal))
+			data := binary.LittleEndian.AppendUint32(nil, uint32(len(strBytes)))
+			data = append(data, strBytes...)
+			return data, nil
+		}
 		if isInt {
 			strBytes := []byte(fmt.Sprintf("%d", intVal))
 			data := binary.LittleEndian.AppendUint32(nil, uint32(len(strBytes)))
@@ -1291,7 +1306,10 @@ func (c *Client) writeArrayTyped(tagName string, value interface{}, elemType uin
 	case []bool:
 		count = len(v)
 		for _, val := range v {
-			elem, _ := c.convertToType(val, elemType)
+			elem, err := c.convertToType(val, elemType)
+			if err != nil {
+				return err
+			}
 			data = append(data, elem...)
 		}
 	case []int32:
@@ -1765,12 +1783,21 @@ func (c *Client) DecodeUDT(typeCode uint16, data []byte) (map[string]interface{}
 // decodeUDTWithTemplate decodes UDT data using a specific template.
 // Set topLevel=true for data read directly from PLC (has structure handle prefix).
 // Set topLevel=false for nested structures within parent UDT data (no handle prefix).
+const maxUDTDecodeDepth = 32
+
 func (c *Client) decodeUDTWithTemplate(tmpl *Template, data []byte) (map[string]interface{}, error) {
 	return c.decodeUDTWithTemplateInternal(tmpl, data, true)
 }
 
 // decodeUDTWithTemplateInternal decodes UDT data with control over handle stripping.
 func (c *Client) decodeUDTWithTemplateInternal(tmpl *Template, data []byte, topLevel bool) (map[string]interface{}, error) {
+	return c.decodeUDTWithTemplateDepth(tmpl, data, topLevel, 0)
+}
+
+func (c *Client) decodeUDTWithTemplateDepth(tmpl *Template, data []byte, topLevel bool, depth int) (map[string]interface{}, error) {
+	if depth > maxUDTDecodeDepth {
+		return nil, fmt.Errorf("UDT nesting depth exceeds %d", maxUDTDecodeDepth)
+	}
 	result := make(map[string]interface{})
 
 	// Only top-level UDT responses from the PLC have a 2-byte structure handle prefix.
@@ -1812,7 +1839,7 @@ func (c *Client) decodeUDTWithTemplateInternal(tmpl *Template, data []byte, topL
 		}
 
 		memberData := data[member.Offset:]
-		value, err := c.decodeMemberValue(&member, memberData)
+		value, err := c.decodeMemberValueDepth(&member, memberData, depth)
 		if err != nil {
 			debugLogVerbose("Failed to decode member %q: %v", member.Name, err)
 			continue
@@ -1841,8 +1868,12 @@ func (c *Client) decodeUDTWithTemplateInternal(tmpl *Template, data []byte, topL
 
 // decodeMemberValue decodes a single member's value from raw bytes.
 func (c *Client) decodeMemberValue(member *TemplateMember, data []byte) (interface{}, error) {
+	return c.decodeMemberValueDepth(member, data, 0)
+}
+
+func (c *Client) decodeMemberValueDepth(member *TemplateMember, data []byte, depth int) (interface{}, error) {
 	if member.IsArray() {
-		return c.decodeArrayMember(member, data)
+		return c.decodeArrayMember(member, data, depth)
 	}
 	if !member.IsStructure() && BaseType(member.Type) == TypeBOOL {
 		byteOffset := int(member.BitOffset / 8)
@@ -1852,11 +1883,11 @@ func (c *Client) decodeMemberValue(member *TemplateMember, data []byte) (interfa
 		return data[byteOffset]&(1<<(member.BitOffset%8)) != 0, nil
 	}
 
-	return c.decodeScalarMember(member.Type, data)
+	return c.decodeScalarMember(member.Type, data, depth)
 }
 
 // decodeScalarMember decodes a scalar value of the given type.
-func (c *Client) decodeScalarMember(typeCode uint16, data []byte) (interface{}, error) {
+func (c *Client) decodeScalarMember(typeCode uint16, data []byte, depth int) (interface{}, error) {
 	// Handle nested structures
 	if IsStructure(typeCode) {
 		tmpl, err := c.GetTemplate(typeCode)
@@ -1868,7 +1899,7 @@ func (c *Client) decodeScalarMember(typeCode uint16, data []byte) (interface{}, 
 		if isStringTemplate(tmpl) {
 			return decodeTemplateString(tmpl, data, false)
 		}
-		return c.decodeUDTWithTemplateInternal(tmpl, data, false)
+		return c.decodeUDTWithTemplateDepth(tmpl, data, false, depth+1)
 	}
 
 	// Handle atomic types
@@ -1967,7 +1998,7 @@ func (c *Client) decodeScalarMember(typeCode uint16, data []byte) (interface{}, 
 }
 
 // decodeArrayMember decodes an array member's values.
-func (c *Client) decodeArrayMember(member *TemplateMember, data []byte) (interface{}, error) {
+func (c *Client) decodeArrayMember(member *TemplateMember, data []byte, depth int) (interface{}, error) {
 	elemCount := member.ElementCount()
 	if elemCount <= 0 {
 		return nil, nil
@@ -1987,6 +2018,9 @@ func (c *Client) decodeArrayMember(member *TemplateMember, data []byte) (interfa
 			elemSize = 4 // Default
 		}
 	}
+	if elemSize <= 0 {
+		return nil, fmt.Errorf("invalid array element size %d", elemSize)
+	}
 
 	// Decode each element
 	results := make([]interface{}, 0, elemCount)
@@ -2001,7 +2035,7 @@ func (c *Client) decodeArrayMember(member *TemplateMember, data []byte) (interfa
 			elemData = elemData[:elemSize]
 		}
 
-		val, err := c.decodeScalarMember(member.Type, elemData)
+		val, err := c.decodeScalarMember(member.Type, elemData, depth)
 		if err != nil {
 			continue
 		}

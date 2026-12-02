@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.6] - 2026-12-02
+
+- EIP: guard against nil `e.conn` in `unRegisterSession` after write failure so
+  `Disconnect()`/`Close()` on a dropped socket never panics.
+- CIP / Omron: encode configured `VendorID` (default `0x1337`) and
+  `OriginatorSerial` in Forward Open so Omron EIP `ForwardClose` triples match
+  without changing Logix wire bytes.
+- Logix: check `[]bool` conversion errors in `writeArrayTyped`, avoid `uint64`
+  signed overflow on REAL/LREAL/STRING writes, cap UDT decode nesting depth at
+  32, and make `verboseLogging` atomic.
+- Omron: use structural + whole-word matching in `isEIPConnectionError` (so tag
+  names containing `EOF` don't trip it) and remove the redundant
+  `allTagsEIPFallback` scan.
+- Dead-code cleanup across `ads`, `eipadapter`, `s7`, `logging`, `logix`, and
+  `omron`.
+
 ## [0.3.5] - 2026-12-02
 
 - Logix: always configure backplane slot routing (`[0x01, slot]`, including slot 0)

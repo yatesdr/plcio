@@ -172,3 +172,17 @@ func TestListIdentityTCPFakePeerOK(t *testing.T) {
 		t.Fatal("connection dropped after good ListIdentity response")
 	}
 }
+
+// Disconnecting after the peer has already closed/broken the socket must not
+// panic when sendEncap clears e.conn on write failure.
+func TestDisconnectOnDeadSocketDoesNotPanic(t *testing.T) {
+	c, peer := newPipeClient(t, 0x1234, time.Second)
+	_ = peer.Close()
+	// Also close the client-side conn to guarantee Write fails synchronously.
+	_ = c.conn.Close()
+
+	_ = c.Disconnect()
+	if c.IsConnected() {
+		t.Fatal("expected disconnected after Disconnect")
+	}
+}

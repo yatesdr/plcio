@@ -40,13 +40,6 @@ func (t *sessionTable) register(conn net.Conn) uint32 {
 	}
 }
 
-func (t *sessionTable) lookup(h uint32) *session {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.ensure()
-	return t.bySess[h]
-}
-
 func (t *sessionTable) remove(h uint32) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
